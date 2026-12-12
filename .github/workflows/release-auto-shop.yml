@@ -9,6 +9,8 @@ on:
       - "common/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - ".github/workflows/release-tool.yml"
+      - ".github/workflows/release-auto-shop.yml"
   workflow_dispatch:
 
 permissions:

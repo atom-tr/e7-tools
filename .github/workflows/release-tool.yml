@@ -33,6 +33,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Fetch tags
+        run: git fetch --tags --force origin
+
       - name: Pick version
         id: version
         shell: pwsh
@@ -45,8 +48,8 @@ jobs:
           $min = [int]$m.Matches[0].Groups[2].Value
           $patch = [int]$m.Matches[0].Groups[3].Value
           $prev = git tag -l "$tool-v*" --sort=-v:refname | Select-Object -First 1
-          $used = git tag -l "$tool-v$maj.$min.*" | ForEach-Object { [int]($_ -replace "^$tool-v$maj\.$min\.", '') }
-          if ($used) { $patch = [Math]::Max($patch, ($used | Measure-Object -Maximum).Maximum + 1) }
+          $used = @(git tag -l "$tool-v$maj.$min.*" | ForEach-Object { [int]($_ -replace "^$tool-v$maj\.$min\.", '') })
+          if ($used.Count -gt 0) { $patch = [Math]::Max($patch, ($used | Measure-Object -Maximum).Maximum + 1) }
           $version = "$maj.$min.$patch"
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tool-v$version" >> $env:GITHUB_OUTPUT
