@@ -1,0 +1,91 @@
+# Reusable: build one tool and publish it as a GitHub Release with its own tag
+# (<tool>-v<major>.<minor>.<patch>). major.minor come from the tool's Cargo.toml;
+# the patch number goes up by one on every release.
+name: Release tool
+
+on:
+  workflow_call:
+    inputs:
+      tool:
+        description: Tool id, used for the tag and the package name (e7-<tool>), e.g. forge-event
+        required: true
+        type: string
+      path:
+        description: Folder of the tool in the repository, e.g. auto-shop or events/forge
+        required: true
+        type: string
+      title:
+        description: Display name for the release
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    concurrency:
+      group: release-${{ inputs.tool }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick version
+        id: version
+        shell: pwsh
+        run: |
+          $tool = "${{ inputs.tool }}"
+          $path = "${{ inputs.path }}"
+          $m = Select-String -Path "$path/Cargo.toml" -Pattern '^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"' | Select-Object -First 1
+          if (-not $m) { throw "no version in $path/Cargo.toml" }
+          $maj = [int]$m.Matches[0].Groups[1].Value
+          $min = [int]$m.Matches[0].Groups[2].Value
+          $patch = [int]$m.Matches[0].Groups[3].Value
+          $prev = git tag -l "$tool-v*" --sort=-v:refname | Select-Object -First 1
+          $used = git tag -l "$tool-v$maj.$min.*" | ForEach-Object { [int]($_ -replace "^$tool-v$maj\.$min\.", '') }
+          if ($used) { $patch = [Math]::Max($patch, ($used | Measure-Object -Maximum).Maximum + 1) }
+          $version = "$maj.$min.$patch"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tool-v$version" >> $env:GITHUB_OUTPUT
+          # Release notes: commits that touched this tool or the shared code since its last release.
+          $range = if ($prev) { "$prev..HEAD" } else { "HEAD" }
+          $log = git log $range --pretty=format:"- %s (%h)" -- $path common Cargo.toml Cargo.lock
+          if (-not $log) { $log = "- Rebuild" }
+          $notes = "## Changes`n`n" + ($log -join "`n")
+          if ($prev) { $notes += "`n`nPrevious release: $prev" }
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+          Write-Host "Releasing $tool $version (previous: $prev)"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --release --locked -p e7-common -p e7-${{ inputs.tool }}
+
+      - name: Build
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: cargo build --release --locked -p e7-${{ inputs.tool }}
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $tool = "${{ inputs.tool }}"
+          $zip = "e7-$tool-v${{ steps.version.outputs.version }}-win64.zip"
+          $dir = "dist/e7-$tool"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item "target/release/e7-$tool-gui.exe", "target/release/e7-$tool.exe", "${{ inputs.path }}/README.md", LICENSE $dir
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/$zip" -Force
+          "zip=dist/$zip" >> $env:GITHUB_OUTPUT
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ inputs.title }} v${{ steps.version.outputs.version }}
+          body_path: release-notes.md
+          files: ${{ steps.package.outputs.zip }}

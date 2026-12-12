@@ -1,0 +1,23 @@
+name: Release Forge Event
+
+# Runs when this tool or the shared code changes on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "events/forge/**"
+      - "common/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release-tool.yml
+    with:
+      tool: forge-event
+      path: events/forge
+      title: Forge Event

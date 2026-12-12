@@ -1,0 +1,23 @@
+name: Release Auto Shop
+
+# Runs when this tool or the shared code changes on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "auto-shop/**"
+      - "common/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release-tool.yml
+    with:
+      tool: auto-shop
+      path: auto-shop
+      title: Auto Shop
