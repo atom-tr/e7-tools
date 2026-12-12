@@ -26,7 +26,7 @@ pub fn run<A: eframe::App + 'static>(
     window::enable_dpi_awareness();
     log::enable_gui();
     let elevated = is_admin();
-    let game_elevated = window::find_target(None).ok().and_then(|t| window::runs_elevated(t.hwnd)) == Some(true);
+    let game_elevated = window::find_target(None).ok().and_then(|t| window::runs_elevated(t.handle)) == Some(true);
     if !elevated && game_elevated && !std::env::args().any(|a| a == NO_ELEVATE) && relaunch_as_admin() {
         return;
     }
@@ -52,33 +52,10 @@ pub fn is_admin() -> bool {
 }
 
 pub fn relaunch_as_admin() -> bool {
-    use windows::core::{HSTRING, PCWSTR};
-    use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let Ok(exe) = std::env::current_exe() else { return false };
-    let exe = HSTRING::from(exe.as_os_str());
-    let params = HSTRING::from(NO_ELEVATE);
-    let verb = HSTRING::from("runas");
-    let h = unsafe {
-        ShellExecuteW(
-            None,
-            PCWSTR(verb.as_ptr()),
-            PCWSTR(exe.as_ptr()),
-            PCWSTR(params.as_ptr()),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    h.0 as isize > 32
+    crate::os::relaunch_as_admin(NO_ELEVATE)
 }
 
-pub fn message_box(title: &str, text: &str) {
-    use windows::core::HSTRING;
-    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
-    unsafe {
-        MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_OK | MB_ICONERROR);
-    }
-}
+pub use crate::os::message_box;
 
 pub fn fmt_secs(s: f64) -> String {
     let s = s as u64;
@@ -196,14 +173,14 @@ impl Shell {
         }
         self.last_probe = Some(Instant::now());
         let target = window::find_target(cfg.title());
-        let game_elevated = target.as_ref().ok().and_then(|t| window::runs_elevated(t.hwnd));
+        let game_elevated = target.as_ref().ok().and_then(|t| window::runs_elevated(t.handle));
         if !self.elevated && game_elevated == Some(true) && self.game_elevated != Some(true) {
             say!("The game runs as administrator: restart this tool as administrator, or its clicks will be blocked.");
         }
         self.game_elevated = game_elevated;
         self.game = target
             .and_then(|t| {
-                let s = window::find_game_surface(t.hwnd, cfg.surface_class())?;
+                let s = window::find_game_surface(t.handle, cfg.surface_class())?;
                 let r = window::client_rect_on_screen(s)?;
                 let aspect = r.width as f64 / r.height.max(1) as f64;
                 let warn = if (aspect - 16.0 / 9.0).abs() > 0.06 { "  (not 16:9!)" } else { "" };
@@ -228,6 +205,20 @@ impl Shell {
                 });
             });
         });
+        if let Some(missing) = crate::os::missing_permissions() {
+            ui.horizontal(|ui| {
+                ui.label("Permissions:");
+                if missing.is_empty() {
+                    ui.colored_label(GREEN, "ok");
+                } else {
+                    ui.colored_label(
+                        RED,
+                        format!("allow {} in System Settings > Privacy & Security", missing.join(" and ")),
+                    );
+                }
+            });
+            return;
+        }
         ui.horizontal(|ui| {
             ui.label("Administrator:");
             if self.elevated {

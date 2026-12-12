@@ -130,7 +130,7 @@ pub fn check(cfg: &Config, image_path: Option<&Path>) -> Result<image::RgbImage>
         }
         None => {
             let (target, surface) = open_target(cfg)?;
-            let mut capturer = Capturer::new(target.hwnd, surface, cfg.capture);
+            let mut capturer = Capturer::new(target.handle, surface, cfg.capture);
             let t0 = std::time::Instant::now();
             let frame = capturer.capture()?;
             say!(
@@ -213,8 +213,8 @@ pub fn shop_job(cfg: &Config, stop: &StopFlag) -> Result<()> {
 fn cmd_serve(cfg: &Config) -> Result<()> {
     let (target, surface) = open_target(cfg)?;
     app::run_with_stop_key(&cfg.stop_key, |stop| {
-        let mut capturer = Capturer::new(target.hwnd, surface, cfg.capture);
-        let input = Input::new(target.hwnd, surface, cfg.input);
+        let mut capturer = Capturer::new(target.handle, surface, cfg.capture);
+        let input = Input::new(target.handle, surface, cfg.input);
         e7_common::remote::serve(&common_config::exe_dir().join("debug").join("remote"), &mut capturer, &input, stop)
     })
 }
