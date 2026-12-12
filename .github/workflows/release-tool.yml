@@ -25,6 +25,9 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     concurrency:
       group: release-${{ inputs.tool }}
       cancel-in-progress: false
@@ -91,4 +94,63 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ inputs.title }} v${{ steps.version.outputs.version }}
           body_path: release-notes.md
+          files: ${{ steps.package.outputs.zip }}
+
+  macos:
+    needs: release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --release --locked -p e7-common -p e7-${{ inputs.tool }}
+
+      - name: Build
+        env:
+          APP_VERSION: ${{ needs.release.outputs.version }}
+        run: cargo build --release --locked -p e7-${{ inputs.tool }}
+
+      - name: Package
+        id: package
+        run: |
+          set -euo pipefail
+          tool="${{ inputs.tool }}"
+          version="${{ needs.release.outputs.version }}"
+          app="${{ inputs.title }}"
+          dir="dist/e7-$tool"
+          bundle="$dir/E7 $app.app"
+          mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+          cp "target/release/e7-$tool-gui" "$bundle/Contents/MacOS/"
+          if sips -s format png "${{ inputs.path }}/assets/icon.ico" --out icon.png >/dev/null; then
+            mkdir -p icon.iconset
+            for s in 16 32 128 256; do
+              sips -z $s $s icon.png --out icon.iconset/icon_${s}x${s}.png >/dev/null
+            done
+            iconutil -c icns icon.iconset -o "$bundle/Contents/Resources/icon.icns" || echo "no icon"
+          fi
+          cat > "$bundle/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>E7 $app</string>
+            <key>CFBundleIdentifier</key><string>dev.atomtr.e7-$tool</string>
+            <key>CFBundleExecutable</key><string>e7-$tool-gui</string>
+            <key>CFBundleIconFile</key><string>icon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$version</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --deep --sign - "$bundle"
+          cp "target/release/e7-$tool" "${{ inputs.path }}/README.md" LICENSE "$dir/"
+          zip_name="e7-$tool-v$version-macos-arm64.zip"
+          (cd dist && ditto -c -k --keepParent "e7-$tool" "$zip_name")
+          echo "zip=dist/$zip_name" >> "$GITHUB_OUTPUT"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release.outputs.tag }}
           files: ${{ steps.package.outputs.zip }}

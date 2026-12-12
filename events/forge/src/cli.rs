@@ -117,7 +117,7 @@ pub fn check(cfg: &Config, image_path: Option<&Path>) -> Result<()> {
         }
         None => {
             let (target, surface) = open_target(cfg)?;
-            Capturer::new(target.hwnd, surface, cfg.capture).capture()?
+            Capturer::new(target.handle, surface, cfg.capture).capture()?
         }
     };
     say!("{}", forge::check(&frame)?);

@@ -3,11 +3,7 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Result};
-use windows::Win32::Foundation::BOOL;
-use windows::Win32::System::Console::SetConsoleCtrlHandler;
-use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
-use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+pub use crate::os::{install_ctrl_handler, parse_key, KeepAwake};
 
 #[derive(Clone, Default)]
 pub struct StopFlag(Arc<AtomicBool>);
@@ -38,40 +34,6 @@ impl StopFlag {
     }
 }
 
-pub fn parse_key(name: &str) -> Result<i32> {
-    let n = name.trim().to_ascii_lowercase();
-    let vk = match n.as_str() {
-        "esc" | "escape" => 0x1B,
-        "pause" => 0x13,
-        "end" => 0x23,
-        "home" => 0x24,
-        "insert" => 0x2D,
-        "delete" | "del" => 0x2E,
-        "space" => 0x20,
-        "backspace" => 0x08,
-        "tab" => 0x09,
-        "scrolllock" => 0x91,
-        ";" => 0xBA,
-        "=" => 0xBB,
-        "," => 0xBC,
-        "-" => 0xBD,
-        "." => 0xBE,
-        "/" => 0xBF,
-        "`" => 0xC0,
-        "[" => 0xDB,
-        "\\" => 0xDC,
-        "]" => 0xDD,
-        "'" => 0xDE,
-        s if s.len() == 1 && s.as_bytes()[0].is_ascii_alphanumeric() => s.as_bytes()[0].to_ascii_uppercase() as i32,
-        s if s.starts_with('f') && s.len() <= 3 => match s[1..].parse::<i32>() {
-            Ok(k @ 1..=24) => 0x70 + k - 1,
-            _ => bail!("unknown key \"{name}\""),
-        },
-        _ => bail!("unknown key \"{name}\" (try esc, f1-f24, a-z, 0-9, pause, end ...)"),
-    };
-    Ok(vk)
-}
-
 static SYNTHETIC_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 
 fn now_ms() -> u64 {
@@ -85,12 +47,9 @@ pub fn ignore_keys_for(d: Duration) {
 
 pub fn spawn_hotkey_watcher(vk: i32, flag: StopFlag) -> thread::JoinHandle<()> {
     thread::spawn(move || {
-        unsafe {
-            GetAsyncKeyState(vk);
-        }
+        crate::os::key_down(vk);
         while !flag.is_stopped() {
-            let state = unsafe { GetAsyncKeyState(vk) } as u16;
-            if state & 0x8000 != 0 && now_ms() >= SYNTHETIC_UNTIL_MS.load(Ordering::SeqCst) {
+            if crate::os::key_down(vk) && now_ms() >= SYNTHETIC_UNTIL_MS.load(Ordering::SeqCst) {
                 crate::say!("\nStop key pressed, stopping ...");
                 flag.stop();
                 break;
@@ -98,22 +57,6 @@ pub fn spawn_hotkey_watcher(vk: i32, flag: StopFlag) -> thread::JoinHandle<()> {
             thread::sleep(Duration::from_millis(25));
         }
     })
-}
-
-static CTRL_FLAG: OnceLock<StopFlag> = OnceLock::new();
-
-pub fn install_ctrl_handler(flag: StopFlag) -> Result<()> {
-    unsafe extern "system" fn handler(_ctrl_type: u32) -> BOOL {
-        if let Some(f) = CTRL_FLAG.get() {
-            f.stop();
-        }
-        BOOL(1)
-    }
-    if CTRL_FLAG.set(flag).is_err() {
-        bail!("Ctrl+C handler already installed");
-    }
-    unsafe { SetConsoleCtrlHandler(Some(handler), true) }
-        .map_err(|e| anyhow::anyhow!("SetConsoleCtrlHandler failed: {e}"))
 }
 
 pub struct Rng(u64);
@@ -142,36 +85,11 @@ impl Rng {
     }
 }
 
-pub struct KeepAwake;
-
-impl KeepAwake {
-    pub fn new() -> Self {
-        let prev = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
-        if prev.0 == 0 {
-            crate::say!("[warn] could not keep the display awake; the PC may lock while running");
-        }
-        KeepAwake
-    }
-}
-
-impl Default for KeepAwake {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Drop for KeepAwake {
-    fn drop(&mut self) {
-        unsafe {
-            SetThreadExecutionState(ES_CONTINUOUS);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
     fn parses_key_names() {
         assert_eq!(parse_key("esc").ok(), Some(0x1B));
@@ -179,6 +97,17 @@ mod tests {
         assert_eq!(parse_key("q").ok(), Some(b'Q' as i32));
         assert_eq!(parse_key("5").ok(), Some(b'5' as i32));
         assert!(parse_key("f25").is_err());
+        assert!(parse_key("nope").is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn parses_key_names() {
+        assert_eq!(parse_key("esc").ok(), Some(53));
+        assert_eq!(parse_key(" F10 ").ok(), Some(109));
+        assert_eq!(parse_key("q").ok(), Some(12));
+        assert_eq!(parse_key("5").ok(), Some(23));
+        assert!(parse_key("f21").is_err());
         assert!(parse_key("nope").is_err());
     }
 

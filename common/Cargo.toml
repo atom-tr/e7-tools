@@ -20,4 +20,11 @@ image.workspace = true
 rayon.workspace = true
 serde.workspace = true
 toml.workspace = true
+
+[target.'cfg(windows)'.dependencies]
 windows.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = { version = "0.24", features = ["elcapitan"] }
+libc = "0.2"

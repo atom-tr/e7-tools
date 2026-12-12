@@ -67,9 +67,35 @@ pub fn save<T: Serialize>(value: &T, path: &Path) -> Result<()> {
 }
 
 pub fn exe_dir() -> PathBuf {
-    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
+    let dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+    outside_app_bundle(dir)
+}
+
+fn outside_app_bundle(dir: PathBuf) -> PathBuf {
+    let bundle = dir.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"));
+    match bundle.and_then(Path::parent) {
+        Some(parent) => parent.to_path_buf(),
+        None => dir,
+    }
 }
 
 pub fn default_path() -> PathBuf {
     exe_dir().join("config.toml")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::outside_app_bundle;
+    use std::path::PathBuf;
+
+    #[test]
+    fn settings_live_next_to_the_app_bundle() {
+        let inside = PathBuf::from("/Users/me/Tools/E7 Forge Event.app/Contents/MacOS");
+        assert_eq!(outside_app_bundle(inside), PathBuf::from("/Users/me/Tools"));
+        let plain = PathBuf::from("C:/Tools/e7-forge-event");
+        assert_eq!(outside_app_bundle(plain.clone()), plain);
+    }
 }

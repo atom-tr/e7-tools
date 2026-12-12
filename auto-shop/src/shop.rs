@@ -8,8 +8,6 @@ use image::{Rgb, RgbImage};
 use std::cell::RefCell;
 use std::time::Instant;
 
-use windows::Win32::System::SystemInformation::GetLocalTime;
-
 use crate::config::ShopConfig as Config;
 use e7_common::app::Game;
 use e7_common::capture::Capturer;
@@ -142,16 +140,16 @@ pub struct Stats {
 }
 
 fn local_time_text() -> String {
-    let t = unsafe { GetLocalTime() };
+    let t = e7_common::os::local_time();
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:06}",
-        t.wYear,
-        t.wMonth,
-        t.wDay,
-        t.wHour,
-        t.wMinute,
-        t.wSecond,
-        t.wMilliseconds as u32 * 1000
+        t.year,
+        t.month,
+        t.day,
+        t.hour,
+        t.minute,
+        t.second,
+        t.millis as u32 * 1000
     )
 }
 
@@ -330,13 +328,13 @@ impl<'a> ShopRefresher<'a> {
     }
 
     fn check_window(&self) -> Result<()> {
-        if !window::is_alive(self.target.hwnd) {
+        if !window::is_alive(self.target.handle) {
             bail!("emulator window was closed");
         }
-        if window::window_title(self.target.hwnd) != self.target.title {
+        if window::window_title(self.target.handle) != self.target.title {
             bail!("emulator window title changed (game closed?)");
         }
-        if window::restore_if_minimized(self.target.hwnd) {
+        if window::restore_if_minimized(self.target.handle) {
             e7_common::say!(
                 "\n[window] emulator was minimized, restored it (it can stay behind other windows, just not minimized)"
             );

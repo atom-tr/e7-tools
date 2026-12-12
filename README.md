@@ -1,6 +1,6 @@
 # e7-tools
 
-Small Windows tools for **Epic Seven**. They work with the PC client (Stove/Steam) and with Android
+Small tools for **Epic Seven** on Windows, with an early macOS version. They work with the PC client (Stove/Steam) and with Android
 emulators (BlueStacks, LDPlayer, MuMu, Google Play Games), **without ADB**: they read the game
 window in the background and post clicks to it, so the mouse stays free and the game may be
 covered by other windows.
@@ -23,11 +23,23 @@ Each tool comes as a window version (`*-gui.exe`) and a console version, in one 
 * Press **Check** first: it shows what the tool detects, without clicking.
 * The stop key (`esc` by default) works from any window.
 
+## macOS (early, untested)
+
+Releases also have a `*-macos-arm64.zip` for Apple silicon Macs. It holds an app (`E7 <tool>.app`)
+and the console version. It has not been tested on a real Mac yet; reports are welcome.
+
+* The app is not signed by Apple: the first time, right-click it and choose **Open**.
+* Allow it under **System Settings > Privacy & Security**: **Screen Recording** (to see the game)
+  and **Accessibility** (to click). The window shows which ones are still missing.
+* Keep the game window **on top**: macOS sends the clicks through the real mouse.
+* Settings and history are saved next to the app.
+
 ## Repository layout
 
 ```
 common/        shared code: window lookup, capture, input, template matching, going back to the
                lobby (nav::Home), GUI helpers
+  src/sys/     the parts that differ per system: windows/ and macos/
 auto-shop/     Secret Shop tool
 events/        tools for limited-time events
   forge/       Artena's Idle Forge event tool

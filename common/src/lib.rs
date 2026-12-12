@@ -8,6 +8,7 @@ pub mod credit;
 pub mod debug;
 pub mod gui;
 pub mod input;
+pub mod os;
 pub mod pixels;
 pub mod remote;
 pub mod screens;

@@ -1,6 +1,4 @@
 use anyhow::{bail, Result};
-use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetParent};
 
 use crate::capture::Capturer;
 use crate::config::CommonConfig;
@@ -8,13 +6,13 @@ use crate::input::Input;
 use crate::stop::{self, StopFlag};
 use crate::window::{self, WindowInfo};
 
-pub fn open_target(cfg: &CommonConfig) -> Result<(WindowInfo, HWND)> {
+pub fn open_target(cfg: &CommonConfig) -> Result<(WindowInfo, window::Handle)> {
     let target = window::find_target(cfg.title())?;
-    let surface = window::find_game_surface(target.hwnd, cfg.surface_class())?;
-    window::restore_if_minimized(target.hwnd);
+    let surface = window::find_game_surface(target.handle, cfg.surface_class())?;
+    window::restore_if_minimized(target.handle);
     let rect = window::client_rect_on_screen(surface)?;
     say!("Window:  \"{}\" [{}]", target.title, target.class);
-    if surface != target.hwnd {
+    if surface != target.handle {
         say!("Surface: child [{}] {}x{}", window::window_class(surface), rect.width, rect.height);
     } else {
         say!("Surface: window client area {}x{}", rect.width, rect.height);
@@ -38,12 +36,12 @@ pub struct Game {
 impl Game {
     pub fn open(cfg: &CommonConfig) -> Result<Self> {
         let (target, surface) = open_target(cfg)?;
-        if window::runs_elevated(target.hwnd) == Some(true) && !window::is_elevated() {
+        if window::runs_elevated(target.handle) == Some(true) && !window::is_elevated() {
             bail!("the game runs as administrator: run this tool as administrator too, or Windows blocks its clicks");
         }
         Ok(Self {
-            capturer: Capturer::new(target.hwnd, surface, cfg.capture),
-            input: Input::new(target.hwnd, surface, cfg.input),
+            capturer: Capturer::new(target.handle, surface, cfg.capture),
+            input: Input::new(target.handle, surface, cfg.input),
             target,
         })
     }
@@ -54,28 +52,10 @@ pub fn list_windows(children: bool) {
         let mark = if window::is_recognized(&w.title) { "*" } else { " " };
         say!("{mark} {}  [{}]", w.title, w.class);
         if children && window::is_recognized(&w.title) {
-            print_children(w.hwnd, 1);
+            window::print_children(w.handle, 1);
         }
     }
     say!("\n* = recognized automatically");
-}
-
-fn print_children(parent: HWND, depth: usize) {
-    unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
-        unsafe {
-            (*(l.0 as *mut Vec<HWND>)).push(h);
-            BOOL(1)
-        }
-    }
-    let mut all: Vec<HWND> = Vec::new();
-    unsafe {
-        let _ = EnumChildWindows(parent, Some(cb), LPARAM(&mut all as *mut _ as isize));
-    }
-    for h in all.into_iter().filter(|h| unsafe { GetParent(*h) }.ok() == Some(parent)) {
-        let size = window::client_rect_on_screen(h).map(|r| format!("{}x{}", r.width, r.height)).unwrap_or_default();
-        say!("{}- [{}] {} \"{}\"", "  ".repeat(depth), window::window_class(h), size, window::window_title(h));
-        print_children(h, depth + 1);
-    }
 }
 
 pub fn wait_enter(msg: &str) {
