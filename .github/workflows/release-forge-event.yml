@@ -9,6 +9,7 @@ on:
       - "common/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - ".cargo/**"
       - ".github/workflows/release-tool.yml"
       - ".github/workflows/release-forge-event.yml"
   workflow_dispatch:
