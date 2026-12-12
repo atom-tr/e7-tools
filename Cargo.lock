@@ -484,6 +484,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "e7-forge-event"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "e7-common",
+ "eframe",
+ "image",
+ "serde",
+ "toml 0.8.23",
+ "windows",
+ "winresource",
+]
+
+[[package]]
 name = "ecolor"
 version = "0.29.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
