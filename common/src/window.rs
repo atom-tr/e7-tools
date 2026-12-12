@@ -169,6 +169,58 @@ pub fn find_game_surface(top: HWND, class_override: Option<&str>) -> Result<HWND
     }
 }
 
+pub fn is_elevated() -> bool {
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    token_elevated(unsafe { GetCurrentProcess() }).unwrap_or(false)
+}
+
+pub fn runs_elevated(hwnd: HWND) -> Option<bool> {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    if pid == 0 {
+        return None;
+    }
+    match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        Ok(process) => {
+            let elevated = token_elevated(process);
+            unsafe {
+                let _ = CloseHandle(process);
+            }
+            elevated
+        }
+        Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() => Some(true),
+        Err(_) => None,
+    }
+}
+
+fn token_elevated(process: windows::Win32::Foundation::HANDLE) -> Option<bool> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows::Win32::System::Threading::OpenProcessToken;
+    let mut token = HANDLE::default();
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }.is_err() {
+        return Some(true);
+    }
+    let mut info = TOKEN_ELEVATION::default();
+    let mut len = 0u32;
+    let ok = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut info as *mut TOKEN_ELEVATION as *mut _),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        )
+    };
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    ok.ok().map(|_| info.TokenIsElevated != 0)
+}
+
 pub fn is_alive(hwnd: HWND) -> bool {
     unsafe { IsWindow(hwnd).as_bool() }
 }

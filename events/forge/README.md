@@ -9,7 +9,7 @@ when the event storage is full, and this tool empties it.
 
 1. Download the latest `e7-forge-event-v*-win64.zip` from the [Releases](../../../../releases?q=forge-event) page and unzip it.
 2. Start the game windowed (16:9) and open the Idle Forge event screen with Auto Forging on.
-3. Run `e7-forge-event-gui.exe` (it asks for administrator rights, needed for the PC client).
+3. Run `e7-forge-event-gui.exe` (it asks for administrator rights only when the game runs as administrator, as the PC client does).
 4. Pick the options and press **Start**. **Check** shows what it detects, without clicking.
 
 ## What it does

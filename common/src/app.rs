@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{bail, Result};
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetParent};
 
@@ -38,6 +38,9 @@ pub struct Game {
 impl Game {
     pub fn open(cfg: &CommonConfig) -> Result<Self> {
         let (target, surface) = open_target(cfg)?;
+        if window::runs_elevated(target.hwnd) == Some(true) && !window::is_elevated() {
+            bail!("the game runs as administrator: run this tool as administrator too, or Windows blocks its clicks");
+        }
         Ok(Self {
             capturer: Capturer::new(target.hwnd, surface, cfg.capture),
             input: Input::new(target.hwnd, surface, cfg.input),

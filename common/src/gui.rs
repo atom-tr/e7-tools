@@ -26,7 +26,8 @@ pub fn run<A: eframe::App + 'static>(
     window::enable_dpi_awareness();
     log::enable_gui();
     let elevated = is_admin();
-    if !elevated && !std::env::args().any(|a| a == NO_ELEVATE) && relaunch_as_admin() {
+    let game_elevated = window::find_target(None).ok().and_then(|t| window::runs_elevated(t.hwnd)) == Some(true);
+    if !elevated && game_elevated && !std::env::args().any(|a| a == NO_ELEVATE) && relaunch_as_admin() {
         return;
     }
     let mut viewport =
@@ -47,7 +48,7 @@ fn load_icon(bytes: &[u8]) -> Option<egui::IconData> {
 }
 
 pub fn is_admin() -> bool {
-    unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().as_bool() }
+    window::is_elevated()
 }
 
 pub fn relaunch_as_admin() -> bool {
@@ -103,6 +104,7 @@ struct Job {
 pub struct Shell {
     pub elevated: bool,
     game: Result<String, String>,
+    game_elevated: Option<bool>,
     last_probe: Option<Instant>,
     job: Option<Job>,
     last_elapsed: Option<Duration>,
@@ -113,14 +115,10 @@ pub struct Shell {
 impl Shell {
     pub fn new(app_name: &str, version: &str, elevated: bool) -> Self {
         crate::credit::print_run_line(app_name, version);
-        if !elevated {
-            say!(
-                "Not running as administrator: if the game runs as administrator (PC client), clicks will be blocked."
-            );
-        }
         Self {
             elevated,
             game: Err("looking for the game ...".into()),
+            game_elevated: None,
             last_probe: None,
             job: None,
             last_elapsed: None,
@@ -197,7 +195,13 @@ impl Shell {
             return;
         }
         self.last_probe = Some(Instant::now());
-        self.game = window::find_target(cfg.title())
+        let target = window::find_target(cfg.title());
+        let game_elevated = target.as_ref().ok().and_then(|t| window::runs_elevated(t.hwnd));
+        if !self.elevated && game_elevated == Some(true) && self.game_elevated != Some(true) {
+            say!("The game runs as administrator: restart this tool as administrator, or its clicks will be blocked.");
+        }
+        self.game_elevated = game_elevated;
+        self.game = target
             .and_then(|t| {
                 let s = window::find_game_surface(t.hwnd, cfg.surface_class())?;
                 let r = window::client_rect_on_screen(s)?;
@@ -229,8 +233,14 @@ impl Shell {
             if self.elevated {
                 ui.colored_label(GREEN, "yes");
             } else {
-                ui.colored_label(ORANGE, "no");
-                if ui.add_enabled(!self.running(), egui::Button::new("Restart as administrator")).clicked() {
+                match self.game_elevated {
+                    Some(true) => ui.colored_label(RED, "no, the game needs it"),
+                    Some(false) => ui.colored_label(GREEN, "not needed"),
+                    None => ui.colored_label(ORANGE, "no"),
+                };
+                if self.game_elevated != Some(false)
+                    && ui.add_enabled(!self.running(), egui::Button::new("Restart as administrator")).clicked()
+                {
                     before_restart();
                     if relaunch_as_admin() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

@@ -17,8 +17,9 @@ Windows only. Works with the PC client (Stove/Steam) and with Android emulators
 
 1. Download the latest `e7-auto-shop-v*-win64.zip` from the [Releases](../../../releases?q=auto-shop) page and unzip it.
 2. Start the game **windowed** (not maximized) and open the Secret Shop.
-3. Run `e7-auto-shop-gui.exe`. It asks for administrator rights: the PC client runs as
-   administrator, and Windows blocks clicks from programs with fewer rights.
+3. Run `e7-auto-shop-gui.exe`. If the game runs as administrator (the PC client does), it asks
+   for administrator rights too, because Windows blocks clicks from programs with fewer rights.
+   A game running as a normal user needs no administrator rights.
 4. Press **Check**: the preview shows what the tool sees and where it would click. Nothing is clicked.
 5. Set the skystones to spend and press **Start**. Press **Stop** (or the stop key, `esc` by default,
    from any window) to stop.
