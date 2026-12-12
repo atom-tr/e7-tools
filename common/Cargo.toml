@@ -1,0 +1,23 @@
+[package]
+name = "e7-common"
+version = "1.0.0"
+description = "Shared parts of the Epic Seven tools: capture, input, matching, window lookup, GUI helpers"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+eframe.workspace = true
+image.workspace = true
+rayon.workspace = true
+serde.workspace = true
+toml.workspace = true
+windows.workspace = true
