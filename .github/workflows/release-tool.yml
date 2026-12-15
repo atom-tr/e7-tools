@@ -96,9 +96,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Test
-        run: cargo test --release --locked -p e7-common -p e7-${{ inputs.tool }}
-
       - name: Build
         env:
           APP_VERSION: ${{ needs.release.outputs.version }}

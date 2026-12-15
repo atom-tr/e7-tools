@@ -37,7 +37,7 @@ A running GUI locks its exe, so build a single binary with `--bin` while it is o
 
 ## CI and releases
 
-- CI (fmt, clippy and tests on Windows and macOS) runs on pull requests, or when started by hand.
+- CI runs on pull requests, or when started by hand: fmt, clippy and tests on Windows; only clippy (no tests, no Draft Helper) on macOS, whose runners are slow to start. Releases test on Windows only.
 - A release is built only from a tag `<tool>-vX.Y.Z`. Plain pushes run nothing.
 - Only `auto-shop` and `forge-event` are released. Draft Helper is personal: no release workflow, build it from source.
 
