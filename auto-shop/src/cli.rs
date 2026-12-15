@@ -206,7 +206,7 @@ pub fn check(cfg: &Config, image_path: Option<&Path>) -> Result<image::RgbImage>
     say!("  Battle screen        {}", if e7_common::screens::Screens::new()?.battle(&scene) { "YES" } else { "NO" });
     say!("Matching: {} ms", t1.elapsed().as_millis());
     shop::draw_fixed_targets(&mut img, cfg.random_offset);
-    let dir = common_config::exe_dir().join("debug");
+    let dir = common_config::debug_dir();
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("check.png");
     img.save(&path).with_context(|| format!("save {}", path.display()))?;
@@ -275,7 +275,7 @@ pub fn shop_job(cfg: &Config, stop: &StopFlag) -> Result<()> {
     shop::print_estimate(cfg.budget);
     let _awake = stop::KeepAwake::new();
     let anchor = shop::load_anchor(&assets_dir())?;
-    let mut bot = ShopRefresher::new(cfg, game, items, anchor, stop.clone(), common_config::exe_dir().join("debug"))?;
+    let mut bot = ShopRefresher::new(cfg, game, items, anchor, stop.clone(), common_config::debug_dir())?;
     let result = bot.run();
     bot.print_result();
     bot.notify_end(&result);
@@ -291,7 +291,7 @@ fn cmd_serve(cfg: &Config) -> Result<()> {
     app::run_with_stop_key(&cfg.stop_key, |stop| {
         let mut capturer = Capturer::new(target.handle, surface, cfg.capture);
         let input = Input::new(target.handle, surface, cfg.input);
-        e7_common::remote::serve(&common_config::exe_dir().join("debug").join("remote"), &mut capturer, &input, stop)
+        e7_common::remote::serve(&common_config::debug_dir().join("remote"), &mut capturer, &input, stop)
     })
 }
 
