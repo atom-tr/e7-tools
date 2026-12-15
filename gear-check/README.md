@@ -23,7 +23,8 @@ system you can type the stats by hand.
 The OCR needs an English language pack in Windows (Settings > Time & language > Language).
 Turn on "Save debug screenshots" in the advanced settings to see every line it read in the log
 and save the captured frame to `debug\gear.png`. The level badge on the item icon is often not
-readable; when the values are too high for level 85 the tool assumes a reforged level 90 item.
+readable, and neither is the "+N" badge: the tool then picks the lowest enhance level and level 85
+that the values fit, or a reforged level 90 item at +15 when level 85 cannot fit. Check both on the form.
 
 ## Gear Score
 
@@ -40,8 +41,8 @@ The usual community formula:
 | flat Health | 3.09/174 |
 
 The game also shows its own **Equipment Score** on the item card. It uses a different formula
-(a reforged ring with 24% Crit Damage, 9% Health, 6% Crit Chance and 20 Speed shows 111 in game
-and 86.0 here); the tool reads it and shows it next to the Gear Score.
+(on 16 fresh +0 items it was 4 to 5 points higher, and on a reforged +15 ring 111 against 86.0,
+which suggests it also counts the main stat); the tool reads it and shows it next to the Gear Score.
 
 ## How it estimates
 

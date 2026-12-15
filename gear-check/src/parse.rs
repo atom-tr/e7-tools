@@ -116,12 +116,29 @@ fn words(lines: &[TextLine]) -> impl Iterator<Item = String> + '_ {
     })
 }
 
+fn clean(w: &str) -> &str {
+    w.trim_matches(|c: char| !c.is_ascii_alphabetic())
+}
+
+fn rank_of(text: &str) -> Option<Rank> {
+    text.split_whitespace().map(clean).find(|w| !w.is_empty()).and_then(Rank::parse)
+}
+
 fn has_rank(text: &str) -> bool {
-    text.split_whitespace().any(|w| Rank::parse(w.trim_matches(|c: char| !c.is_ascii_alphabetic())).is_some())
+    rank_of(text).is_some()
+}
+
+fn slot_of(text: &str) -> Option<Slot> {
+    text.split_whitespace().map(clean).find_map(Slot::parse)
+}
+
+fn title_slot(text: &str) -> bool {
+    text.split_whitespace().map(clean).find(|w| !w.is_empty()).and_then(Slot::parse).is_some()
 }
 
 fn anchor(lines: &[TextLine]) -> Option<&TextLine> {
-    lines.iter().filter(|l| has_rank(&l.text)).min_by(|a, b| a.y.total_cmp(&b.y))
+    let first = |f: fn(&str) -> bool| lines.iter().filter(|l| f(&l.text)).min_by(|a, b| a.y.total_cmp(&b.y));
+    first(has_rank).or_else(|| first(title_slot))
 }
 
 pub fn card_region(lines: &[TextLine], width: u32, height: u32) -> Option<(u32, u32, u32, u32)> {
@@ -175,17 +192,28 @@ fn fix_percent(token: &str) -> String {
     t.to_string()
 }
 
-fn guess_level(item: &Item) -> u32 {
-    let fits = |level: u32| !Item { level, ..item.clone() }.roll_guesses().is_empty();
-    if item.subs.is_empty() || fits(85) {
-        85
-    } else if item.enhance >= 15 {
-        90
-    } else if fits(88) {
-        88
-    } else {
-        85
+fn guess_enhance_and_level(item: &Item, enhance: Option<u32>, level: Option<u32>) -> (u32, u32) {
+    let fits = |enhance: u32, level: u32| !Item { enhance, level, ..item.clone() }.roll_guesses().is_empty();
+    let enhances: Vec<u32> = match enhance {
+        Some(e) => vec![e],
+        None => (0..=5).map(|m| m * 3).collect(),
+    };
+    if item.subs.is_empty() {
+        return (enhance.unwrap_or(15), level.unwrap_or(85));
     }
+    let levels: Vec<u32> = match level {
+        Some(l) => vec![l],
+        None => vec![85],
+    };
+    for &l in &levels {
+        for &e in &enhances {
+            let expected = (item.rank.starting_subs() + (e / 3) as usize).min(4);
+            if expected == item.subs.len() && fits(e, l) {
+                return (e, l);
+            }
+        }
+    }
+    (enhance.unwrap_or(15), level.unwrap_or(90))
 }
 
 fn on_item_card(lines: &[TextLine]) -> Vec<TextLine> {
@@ -207,17 +235,13 @@ pub fn item_from_lines(lines: &[TextLine]) -> (Item, Vec<String>) {
     let mut item = Item::default();
     let mut notes = Vec::new();
 
-    let mut rank = None;
-    let mut slot = None;
+    let anchor_at =
+        sorted.iter().position(|l| has_rank(&l.text)).or_else(|| sorted.iter().position(|l| title_slot(&l.text)));
+    let rank = anchor_at.and_then(|i| rank_of(&sorted[i].text));
+    let slot = anchor_at.and_then(|i| sorted[i..sorted.len().min(i + 2)].iter().find_map(|l| slot_of(&l.text)));
     let mut enhance = None;
     let mut level = None;
     for w in words(&sorted) {
-        if rank.is_none() {
-            rank = Rank::parse(&w);
-        }
-        if slot.is_none() {
-            slot = Slot::parse(&w);
-        }
         if enhance.is_none() {
             if let Some(n) = w.strip_prefix('+').and_then(|n| n.parse::<u32>().ok()).filter(|n| *n <= 15) {
                 enhance = Some(n);
@@ -232,15 +256,14 @@ pub fn item_from_lines(lines: &[TextLine]) -> (Item, Vec<String>) {
         None => notes.push("rank not found, assumed Epic".into()),
     }
     item.slot = slot;
-    match enhance {
-        Some(e) => item.enhance = e,
-        None => notes.push("enhance level not found, assumed +15".into()),
+    if let Some(e) = enhance {
+        item.enhance = e;
     }
     if let Some(l) = level {
         item.level = l;
     }
 
-    item.game_score = sorted.iter().find_map(|l| equipment_score(&l.text));
+    item.game_score = sorted.iter().rev().find_map(|l| equipment_score(&l.text));
     let stats: Vec<(Stat, f64)> =
         sorted.iter().filter(|l| equipment_score(&l.text).is_none()).filter_map(|l| stat_line(&l.text)).collect();
     let mut rest = stats.as_slice();
@@ -259,14 +282,23 @@ pub fn item_from_lines(lines: &[TextLine]) -> (Item, Vec<String>) {
         }
         item.subs.push((*stat, *value));
     }
-    if level.is_none() {
-        item.level = guess_level(&item);
-        notes.push(match item.level {
-            90 => "item level not shown in text; the values are too high for level 85, assumed a reforged 90 \
-                   (pick 88 if it is a level 88 item)"
-                .into(),
-            l => format!("item level not shown in text, assumed {l}"),
-        });
+    if enhance.is_none() || level.is_none() {
+        let (e, l) = guess_enhance_and_level(&item, enhance, level);
+        if enhance.is_none() {
+            item.enhance = e;
+            notes.push(format!(
+                "enhance level not shown in text; the values fit +{e} (change it if the badge says otherwise)"
+            ));
+        }
+        if level.is_none() {
+            item.level = l;
+            notes.push(match l {
+                90 => "item level not shown in text; the values are too high for level 85, assumed a reforged 90 \
+                       (pick 88 if it is a level 88 item)"
+                    .into(),
+                l => format!("item level not shown in text, assumed {l}"),
+            });
+        }
     }
     if item.main.is_none() {
         notes.push("main stat not found".into());
