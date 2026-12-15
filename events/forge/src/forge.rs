@@ -594,8 +594,12 @@ impl<'a> Forge<'a> {
     }
 
     pub fn print_result(&self) {
-        e7_common::say!(
-            "\nRan {} | Sell All: {} | Upgrade levels: {} | Fever: {} | Missions: {} | Promotions: {} (failed {})",
+        e7_common::say!("\n{}", self.summary());
+    }
+
+    pub fn summary(&self) -> String {
+        format!(
+            "Ran {} | Sell All: {} | Upgrade levels: {} | Fever: {} | Missions: {} | Promotions: {} (failed {})",
             self.clock(),
             self.stats.sells,
             self.stats.upgrades,
@@ -603,7 +607,7 @@ impl<'a> Forge<'a> {
             self.stats.missions,
             self.stats.promotions,
             self.stats.challenge_fails
-        );
+        )
     }
 }
 

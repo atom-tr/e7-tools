@@ -14,6 +14,7 @@ use e7_common::vision;
 
 use crate::config::ShopConfig as Config;
 use crate::shop::{self, ShopRefresher};
+use crate::{estimator, history};
 
 #[derive(Parser)]
 #[command(name = "e7-auto-shop", version = e7_common::app_version!(), about = "Epic Seven: refresh the Secret Shop and buy Covenant bookmarks and Mystic medals")]
@@ -48,6 +49,13 @@ enum Command {
         #[command(flatten)]
         args: RunArgs,
     },
+    /// Show totals and hit rates from every recorded run; --export writes them to one CSV.
+    Stats {
+        #[arg(long)]
+        export: Option<PathBuf>,
+    },
+    /// Estimate how many refreshes (skystones and gold) a summon goal takes.
+    Estimate(EstimateArgs),
     /// Show who made this tool.
     Credits,
     /// Run the refresh loop (default when no command is given).
@@ -105,6 +113,28 @@ struct RunArgs {
     /// Do not wait for Enter before starting.
     #[arg(long, short = 'y')]
     yes: bool,
+}
+
+#[derive(Args, Default, Clone)]
+struct EstimateArgs {
+    /// Covenant summons wanted (5 bookmarks each).
+    #[arg(long, default_value_t = 0)]
+    covenant: u32,
+    /// Mystic summons wanted (50 medals each).
+    #[arg(long, default_value_t = 0)]
+    mystic: u32,
+    /// Covenant bookmarks you already have.
+    #[arg(long, default_value_t = 0)]
+    bookmarks: u32,
+    /// Mystic medals you already have.
+    #[arg(long, default_value_t = 0)]
+    medals: u32,
+    /// Use the hit rates from your own history instead of the built-in ones.
+    #[arg(long)]
+    own_rates: bool,
+    /// Also show the chance to reach the goal with this many skystones.
+    #[arg(long)]
+    budget: Option<u32>,
 }
 
 impl RunArgs {
@@ -187,6 +217,51 @@ pub fn check(cfg: &Config, image_path: Option<&Path>) -> Result<image::RgbImage>
     Ok(img)
 }
 
+fn cmd_stats(export: Option<&Path>) -> Result<()> {
+    let sessions = history::load(&common_config::exe_dir())?;
+    say!("{}", history::report(&history::totals(&sessions)));
+    if let Some(path) = export {
+        history::export(&sessions, path)?;
+        say!("Exported {} runs to {}", sessions.len(), path.display());
+    }
+    Ok(())
+}
+
+fn cmd_estimate(args: &EstimateArgs) -> Result<()> {
+    let goal = estimator::Goal {
+        covenant_summons: args.covenant,
+        mystic_summons: args.mystic,
+        bookmarks_owned: args.bookmarks,
+        medals_owned: args.medals,
+    };
+    let rates = if args.own_rates {
+        let totals = history::totals(&history::load(&common_config::exe_dir())?);
+        estimator::Rates::from_history(&totals).with_context(|| {
+            format!("your history needs at least {} shop lists with both items bought", estimator::MIN_OWN_LISTS)
+        })?
+    } else {
+        estimator::Rates::builtin()
+    };
+    say!(
+        "Rates: Covenant {:.2}%, Mystic {:.2}% per shop list ({})",
+        rates.covenant * 100.0,
+        rates.mystic * 100.0,
+        if args.own_rates { "your history" } else { "built-in" }
+    );
+    let est = estimator::estimate(&goal, &rates).context("this goal cannot be reached with these rates")?;
+    for line in est.lines() {
+        say!("{line}");
+    }
+    if let Some(budget) = args.budget {
+        let refreshes = (budget / 3) as u64;
+        say!(
+            "With {budget} skystones ({refreshes} refreshes): {:.0}% chance",
+            estimator::chance_within(&goal, &rates, refreshes) * 100.0
+        );
+    }
+    Ok(())
+}
+
 pub fn shop_job(cfg: &Config, stop: &StopFlag) -> Result<()> {
     let game = Game::open(cfg)?;
     let items = shop::load_items(cfg, &assets_dir())?;
@@ -203,7 +278,8 @@ pub fn shop_job(cfg: &Config, stop: &StopFlag) -> Result<()> {
     let mut bot = ShopRefresher::new(cfg, game, items, anchor, stop.clone(), common_config::exe_dir().join("debug"))?;
     let result = bot.run();
     bot.print_result();
-    match shop::write_csv(&common_config::exe_dir().join("ShopRefreshHistory"), &bot.stats, &bot.items) {
+    bot.notify_end(&result);
+    match shop::write_csv(&history::dir(&common_config::exe_dir()), &bot.stats, &bot.items) {
         Ok(p) => say!("History: {}", p.display()),
         Err(e) => say!("Could not write history: {e:#}"),
     }
@@ -228,6 +304,8 @@ pub fn main() {
         let config_path = cli.config.clone().unwrap_or_else(common_config::default_path);
         let mut cfg: Config = common_config::load(&config_path)?;
         match cli.command.unwrap_or(Command::Run(RunArgs::default())) {
+            Command::Stats { export } => cmd_stats(export.as_deref()),
+            Command::Estimate(args) => cmd_estimate(&args),
             Command::Credits => {
                 println!("{}", e7_common::credit::block());
                 Ok(())

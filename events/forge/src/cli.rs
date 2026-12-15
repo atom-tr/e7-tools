@@ -149,6 +149,9 @@ pub fn forge_job(cfg: &Config, stop: &StopFlag) -> Result<()> {
     let mut bot = forge::Forge::new(game, stop, opts)?;
     let result = bot.run();
     bot.print_result();
+    if result.is_err() {
+        e7_common::notify::Notifier::from_config(cfg, "Forge Event").job_ended(&result, &bot.summary());
+    }
     result
 }
 

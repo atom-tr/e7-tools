@@ -16,6 +16,9 @@ pub struct CommonConfig {
     pub tap_delay: f64,
     pub stop_key: String,
     pub debug: bool,
+    pub discord_webhook: String,
+    pub telegram_token: String,
+    pub telegram_chat_id: String,
 }
 
 impl Default for CommonConfig {
@@ -28,6 +31,9 @@ impl Default for CommonConfig {
             tap_delay: 0.3,
             stop_key: "esc".into(),
             debug: false,
+            discord_webhook: String::new(),
+            telegram_token: String::new(),
+            telegram_chat_id: String::new(),
         }
     }
 }
@@ -37,6 +43,7 @@ impl CommonConfig {
         anyhow::ensure!((0.0..=10.0).contains(&self.tap_delay), "tap_delay must be between 0 and 10 s");
         self.tap_delay = self.tap_delay.max(0.01);
         crate::stop::parse_key(&self.stop_key)?;
+        crate::notify::Notifier::from_config(self, "").check()?;
         Ok(())
     }
 

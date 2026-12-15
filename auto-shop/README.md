@@ -10,6 +10,11 @@ Windows only. Works with the PC client (Stove/Steam) and with Android emulators
   so the totals match the gold and skystones the game spent.
 * Gets back to the shop by itself when a popup or another screen hides it (never during a battle),
   and stops instead of clicking blindly when it cannot.
+* Sends a Discord or Telegram message when it buys a Covenant bookmark or Mystic medal, and when
+  a run ends or stops on an error.
+* Keeps statistics over all runs (refreshes, skystones, gold, your real hit rates) and exports
+  them to one CSV.
+* Estimates how many refreshes a summon goal is likely to take.
 
 > **Use at your own risk.** Automating the game may be against its terms of service.
 
@@ -74,6 +79,43 @@ Press the stop key (default `esc`, works from any window) or Ctrl+C to stop. Sin
 free in background mode, consider a key you do not use elsewhere, e.g. `--stop-key f10`.
 
 Every run appends a row to `ShopRefreshHistory\refreshAttempt<items>.csv`, same columns as the Python tool.
+
+## Statistics
+
+The **Statistics (all runs)** section of the window adds up every row of `ShopRefreshHistory`:
+runs, refreshes, skystones and gold spent, and how often you really saw each item compared with
+the expected rate. **Export CSV** writes one row per run to `ShopStats.csv` next to the exe.
+
+```powershell
+e7-auto-shop stats                          # print the totals
+e7-auto-shop stats --export my-stats.csv    # and export them
+```
+
+## Estimator
+
+Enter how many Covenant and Mystic summons you want, and how many bookmarks and medals you
+already have. The estimator shows how many refreshes (and skystones and gold) that takes on
+average, and how many give a 50% and a 90% chance. **Use the 90% amount as the budget** copies it
+into the skystones to spend. With at least 1000 shop lists in your history, you can use your own
+hit rates instead of the built-in ones.
+
+```powershell
+e7-auto-shop estimate --covenant 10 --mystic 1 --bookmarks 12 --budget 3000
+e7-auto-shop estimate --mystic 2 --own-rates
+```
+
+The built-in rates are Solunium's drop-rate estimates: a Covenant bookmark in about 1 of 25 shop
+lists and a Mystic medal in about 1 of 98.
+
+## Notifications
+
+Open **Notifications** in the window and paste a Discord webhook URL, or a Telegram bot token
+and chat id, then press **Send test message**. The tool then sends a message when it buys a
+Covenant bookmark or Mystic medal, and a summary when a run ends or stops on an error.
+The settings are saved in `config.toml` (`discord_webhook`, `telegram_token`,
+`telegram_chat_id`); environment variables `E7_DISCORD_WEBHOOK`, `E7_TELEGRAM_TOKEN` and
+`E7_TELEGRAM_CHAT_ID` override them, so the token does not have to be in the file.
+Messages are sent with the `curl.exe` that comes with Windows 10 and 11.
 
 ### Options (`run` and `check`, also keys in `config.toml`)
 
