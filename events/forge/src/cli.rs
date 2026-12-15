@@ -144,7 +144,7 @@ pub fn forge_job(cfg: &Config, stop: &StopFlag) -> Result<()> {
         challenge: cfg.challenge,
         poll: Duration::from_secs_f64(cfg.poll),
         tap_delay: Duration::from_secs_f64(cfg.tap_delay),
-        debug_dir: cfg.debug.then(|| common_config::exe_dir().join("debug")),
+        debug_dir: cfg.debug.then(common_config::debug_dir),
     };
     let mut bot = forge::Forge::new(game, stop, opts)?;
     let result = bot.run();

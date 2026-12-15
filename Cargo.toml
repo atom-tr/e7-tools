@@ -25,6 +25,7 @@ image = { version = "0.25", default-features = false, features = ["png", "ico"] 
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
+winresource = "0.1"
 
 [workspace.dependencies.windows]
 version = "0.58"

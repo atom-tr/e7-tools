@@ -66,6 +66,10 @@ pub fn save<T: Serialize>(value: &T, path: &Path) -> Result<()> {
     std::fs::write(path, text).with_context(|| format!("write {}", path.display()))
 }
 
+pub fn debug_dir() -> PathBuf {
+    exe_dir().join("debug")
+}
+
 pub fn exe_dir() -> PathBuf {
     let dir = std::env::current_exe()
         .ok()

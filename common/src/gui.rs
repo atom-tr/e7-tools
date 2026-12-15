@@ -71,6 +71,28 @@ pub fn texture(ctx: &egui::Context, name: &str, img: &image::RgbImage) -> egui::
     ctx.load_texture(name, egui::ColorImage::from_rgb(size, img.as_raw()), egui::TextureOptions::LINEAR)
 }
 
+pub fn rgba_texture(ctx: &egui::Context, name: &str, img: &image::RgbaImage) -> egui::TextureHandle {
+    let size = [img.width() as usize, img.height() as usize];
+    let color = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
+    ctx.load_texture(name, color, egui::TextureOptions::LINEAR)
+}
+
+pub fn dock_beside(ctx: &egui::Context, game: window::ScreenRect, size: egui::Vec2) {
+    let ppp = if cfg!(windows) { ctx.pixels_per_point() } else { 1.0 };
+    let (left, top) = (game.left as f32 / ppp, game.top as f32 / ppp);
+    let right = left + game.width as f32 / ppp;
+    let height = game.height as f32 / ppp;
+    let w = size.x;
+    let x = match ctx.input(|i| i.viewport().monitor_size) {
+        Some(s) if right + w > s.x && left - w >= 0.0 => left - w,
+        Some(s) if right + w > s.x => right - w,
+        _ => right,
+    };
+    let h = (height - 40.0).max(size.y);
+    ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, top)));
+    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+}
+
 struct Job {
     stop: StopFlag,
     handle: JoinHandle<Result<()>>,
@@ -262,7 +284,7 @@ impl Shell {
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(format!("Made by {} —", crate::credit::AUTHOR));
+                    ui.label(format!("Made by {} â€”", crate::credit::AUTHOR));
                     ui.hyperlink(crate::credit::URL);
                 });
                 ui.add_space(4.0);
