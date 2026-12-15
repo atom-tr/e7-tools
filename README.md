@@ -58,10 +58,16 @@ cargo clippy --release --workspace --all-targets -- -D warnings
 
 ## Releases
 
-Every push to `main` that changes a tool's folder (or `common/`) builds that tool and publishes a
-GitHub Release with its own tag, `auto-shop-v1.0.N` or `forge-event-v1.0.N`. The patch number goes
-up by one on each release. To start a new minor or major version, change `version` in the tool's
-`Cargo.toml`. A release can also be started by hand from the Actions tab.
+GitHub Actions run only when a release tag is pushed; pushes to branches and pull requests run
+nothing. A tag `auto-shop-vX.Y.Z` or `forge-event-vX.Y.Z` runs the checks (fmt, clippy, tests on
+Windows and macOS), builds that tool and publishes it as a GitHub Release:
+
+```
+git tag auto-shop-v1.1.0 && git push origin auto-shop-v1.1.0
+```
+
+Run the checks locally before tagging (see Building). The checks can also be started by hand from
+the Actions tab.
 
 ## Adding a tool
 
@@ -72,7 +78,7 @@ up by one on each release. To start a new minor or major version, change `versio
 3. Copy `.github/workflows/release-forge-event.yml` to `release-arena-helper.yml` and replace
    `forge-event` / `events/forge` / `Forge Event` with the new tool id, folder and title.
 
-From then on, every change in that folder is released with its own tag, `arena-helper-v1.0.N`.
+From then on, pushing a tag `arena-helper-vX.Y.Z` releases it.
 
 ## Credits and license
 

@@ -1,18 +1,8 @@
 name: Release Gear Check
 
-# Runs when this tool or the shared code changes on main.
 on:
   push:
-    branches: [main]
-    paths:
-      - "gear-check/**"
-      - "common/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".cargo/**"
-      - ".github/workflows/release-tool.yml"
-      - ".github/workflows/release-gear-check.yml"
-  workflow_dispatch:
+    tags: ["gear-check-v*"]
 
 permissions:
   contents: write
