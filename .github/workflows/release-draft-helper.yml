@@ -1,0 +1,16 @@
+name: Release Draft Helper
+
+on:
+  push:
+    tags: ["draft-helper-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release-tool.yml
+    with:
+      tool: draft-helper
+      path: draft-helper
+      title: Draft Helper
