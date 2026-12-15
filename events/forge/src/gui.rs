@@ -45,6 +45,7 @@ impl App {
                     self.cfg = ForgeConfig::default();
                 }
             });
+            ui_kit::notify_settings(ui, &mut self.cfg.common, APP_NAME);
         });
     }
 }

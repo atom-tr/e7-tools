@@ -33,6 +33,11 @@ Every few seconds it looks at the screen:
   again from its lobby button. It waits during a battle. It stops if the event screen is not
   back after 2 minutes.
 
+When the tool stops because of an error, it can send a Discord or Telegram message with the
+run's totals: open **Notifications** in the window, paste a Discord webhook URL or a Telegram bot
+token and chat id, and press **Send test message**. See [Auto Shop](../../auto-shop#notifications)
+for the `config.toml` keys and environment variables.
+
 ## Console version
 
 ```powershell

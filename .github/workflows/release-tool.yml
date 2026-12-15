@@ -1,6 +1,4 @@
-# Reusable: build one tool and publish it as a GitHub Release with its own tag
-# (<tool>-v<major>.<minor>.<patch>). major.minor come from the tool's Cargo.toml;
-# the patch number goes up by one on every release.
+# Reusable: build one tool and publish it as a GitHub Release for the pushed tag <tool>-v<major>.<minor>.<patch>.
 name: Release tool
 
 on:
@@ -45,19 +43,14 @@ jobs:
         run: |
           $tool = "${{ inputs.tool }}"
           $path = "${{ inputs.path }}"
-          $m = Select-String -Path "$path/Cargo.toml" -Pattern '^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"' | Select-Object -First 1
-          if (-not $m) { throw "no version in $path/Cargo.toml" }
-          $maj = [int]$m.Matches[0].Groups[1].Value
-          $min = [int]$m.Matches[0].Groups[2].Value
-          $patch = [int]$m.Matches[0].Groups[3].Value
-          $prev = git tag -l "$tool-v*" --sort=-v:refname | Select-Object -First 1
-          $used = @(git tag -l "$tool-v$maj.$min.*" | ForEach-Object { [int]($_ -replace "^$tool-v$maj\.$min\.", '') })
-          if ($used.Count -gt 0) { $patch = [Math]::Max($patch, ($used | Measure-Object -Maximum).Maximum + 1) }
-          $version = "$maj.$min.$patch"
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch "^$([regex]::Escape($tool))-v(\d+\.\d+\.\d+)$") { throw "tag $tag is not $tool-v<major>.<minor>.<patch>" }
+          $version = $Matches[1]
+          $prev = git tag -l "$tool-v*" --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=$tool-v$version" >> $env:GITHUB_OUTPUT
           # Release notes: commits that touched this tool or the shared code since its last release.
-          $range = if ($prev) { "$prev..HEAD" } else { "HEAD" }
+          $range = if ($prev) { "$prev..$tag" } else { $tag }
           $log = git log $range --pretty=format:"- %s (%h)" -- $path common Cargo.toml Cargo.lock
           if (-not $log) { $log = "- Rebuild" }
           $notes = "## Changes`n`n" + ($log -join "`n")
@@ -91,7 +84,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
           name: ${{ inputs.title }} v${{ steps.version.outputs.version }}
           body_path: release-notes.md
           files: ${{ steps.package.outputs.zip }}

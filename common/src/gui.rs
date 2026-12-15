@@ -407,6 +407,52 @@ pub fn common_settings(ui: &mut egui::Ui, cfg: &mut CommonConfig) {
     ui.end_row();
 }
 
+pub fn notify_settings(ui: &mut egui::Ui, cfg: &mut CommonConfig, app_name: &str) {
+    egui::CollapsingHeader::new("Notifications").show(ui, |ui| {
+        ui.weak("Send a message to Discord or Telegram when a run ends, stops on an error, or buys a rare item.");
+        egui::Grid::new("notify").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            ui.label("Discord webhook");
+            ui.add(
+                egui::TextEdit::singleline(&mut cfg.discord_webhook)
+                    .password(true)
+                    .hint_text("https://discord.com/api/webhooks/...")
+                    .desired_width(260.0),
+            );
+            ui.end_row();
+
+            ui.label("Telegram bot token");
+            ui.add(egui::TextEdit::singleline(&mut cfg.telegram_token).password(true).desired_width(260.0));
+            ui.end_row();
+
+            ui.label("Telegram chat id");
+            ui.add(egui::TextEdit::singleline(&mut cfg.telegram_chat_id).desired_width(160.0));
+            ui.end_row();
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Send test message").clicked() {
+                let notifier = crate::notify::Notifier::from_config(cfg, app_name);
+                match notifier.check() {
+                    Err(e) => say!("Notification settings: {e:#}"),
+                    Ok(()) if !notifier.enabled() => say!("Notifications: no Discord webhook or Telegram bot set"),
+                    Ok(()) => {
+                        say!("Sending a test notification ...");
+                        std::thread::spawn(move || match notifier.send_blocking("Test message: notifications work.") {
+                            Ok(()) => say!("Test notification sent"),
+                            Err(e) => say!("{e:#}"),
+                        });
+                    }
+                }
+            }
+            ui.weak(format!(
+                "Saved in config.toml; or set {}, {} and {}",
+                crate::notify::ENV_DISCORD,
+                crate::notify::ENV_TELEGRAM_TOKEN,
+                crate::notify::ENV_TELEGRAM_CHAT
+            ));
+        });
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::fmt_secs;

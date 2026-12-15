@@ -12,6 +12,7 @@ use crate::config::ShopConfig as Config;
 use e7_common::app::Game;
 use e7_common::capture::Capturer;
 use e7_common::input::Input;
+use e7_common::notify::Notifier;
 use e7_common::screens::Screens;
 use e7_common::stop::{Rng, StopFlag};
 use e7_common::vision::{self, Match, Scene, Template, WORK_H, WORK_W};
@@ -33,17 +34,38 @@ pub struct ItemDef {
     pub file: &'static str,
     pub name: &'static str,
     pub price: u64,
+    pub rare: bool,
     pub png: &'static [u8],
 }
 
-pub const COVENANT: ItemDef =
-    ItemDef { file: "cov.png", name: "Covenant bookmark", price: 184_000, png: include_bytes!("../assets/cov.png") };
-pub const MYSTIC: ItemDef =
-    ItemDef { file: "mys.png", name: "Mystic medal", price: 280_000, png: include_bytes!("../assets/mys.png") };
-pub const FRIENDSHIP: ItemDef =
-    ItemDef { file: "fb.png", name: "Friendship bookmark", price: 18_000, png: include_bytes!("../assets/fb.png") };
-pub const FRIENDSHIP_POINTS: ItemDef =
-    ItemDef { file: "fp.png", name: "Friendship points", price: 18_000, png: include_bytes!("../assets/fp.png") };
+pub const COVENANT: ItemDef = ItemDef {
+    file: "cov.png",
+    name: "Covenant bookmark",
+    price: 184_000,
+    rare: true,
+    png: include_bytes!("../assets/cov.png"),
+};
+pub const MYSTIC: ItemDef = ItemDef {
+    file: "mys.png",
+    name: "Mystic medal",
+    price: 280_000,
+    rare: true,
+    png: include_bytes!("../assets/mys.png"),
+};
+pub const FRIENDSHIP: ItemDef = ItemDef {
+    file: "fb.png",
+    name: "Friendship bookmark",
+    price: 18_000,
+    rare: false,
+    png: include_bytes!("../assets/fb.png"),
+};
+pub const FRIENDSHIP_POINTS: ItemDef = ItemDef {
+    file: "fp.png",
+    name: "Friendship points",
+    price: 18_000,
+    rare: false,
+    png: include_bytes!("../assets/fp.png"),
+};
 
 const SHOP_ANCHOR_PNG: &[u8] = include_bytes!("../assets/shop_refresh.png");
 const SHOP_ANCHOR_THRESHOLD: f32 = 0.8;
@@ -70,6 +92,7 @@ pub fn shop_visible(scene: &Scene, anchor: &Template) -> (bool, f32) {
 pub struct ShopItem {
     pub name: &'static str,
     pub price: u64,
+    pub rare: bool,
     pub template: Template,
     pub count: u64,
 }
@@ -82,7 +105,7 @@ pub fn load_item(def: &ItemDef, assets_dir: &Path) -> Result<ShopItem> {
     } else {
         Template::from_png_bytes(def.png).with_context(|| format!("load embedded {}", def.file))?
     };
-    Ok(ShopItem { name: def.name, price: def.price, template, count: 0 })
+    Ok(ShopItem { name: def.name, price: def.price, rare: def.rare, template, count: 0 })
 }
 
 pub fn load_items(cfg: &Config, assets_dir: &Path) -> Result<Vec<ShopItem>> {
@@ -278,6 +301,7 @@ pub struct ShopRefresher<'a> {
     pub stats: Stats,
     debug: e7_common::debug::DebugDir,
     rng: RefCell<Rng>,
+    notifier: Notifier,
 }
 
 impl<'a> ShopRefresher<'a> {
@@ -306,6 +330,7 @@ impl<'a> ShopRefresher<'a> {
             stats: Stats::begin(),
             debug: e7_common::debug::DebugDir::new(Some(debug_dir.clone())),
             rng: RefCell::new(Rng::from_time()),
+            notifier: Notifier::from_config(cfg, "Auto Shop"),
         })
     }
 
@@ -515,6 +540,16 @@ impl<'a> ShopRefresher<'a> {
             }
         }
         self.items[idx].count += 1;
+        let item = &self.items[idx];
+        if item.rare {
+            self.notifier.send(&format!(
+                "Bought {} (#{} this run) after {} refreshes, {} skystones spent",
+                item.name,
+                item.count,
+                self.stats.refresh_count,
+                self.stats.skystones()
+            ));
+        }
         Ok(Some(true))
     }
 
@@ -796,18 +831,29 @@ impl<'a> ShopRefresher<'a> {
         Ok(())
     }
 
+    pub fn summary(&self) -> String {
+        let mut lines = Vec::new();
+        if self.out_of_skystones {
+            lines.push("Stopped: out of Skystones.".to_string());
+        }
+        lines.push(format!("Refreshes: {}", self.stats.refresh_count));
+        for it in &self.items {
+            lines.push(format!("{}: {}", it.name, it.count));
+        }
+        lines.push(format!("Skystone spent: {}", self.stats.skystones()));
+        let gold: u64 = self.items.iter().map(|i| i.price * i.count).sum();
+        lines.push(format!("Gold spent: {}", group_thousands(gold)));
+        lines.push(format!("Duration: {}", format_duration(self.stats.started.elapsed())));
+        lines.join("\n")
+    }
+
     pub fn print_result(&self) {
         e7_common::say!("\n\n--- Result ---");
-        if self.out_of_skystones {
-            e7_common::say!("Stopped: out of Skystones.");
-        }
-        for it in &self.items {
-            e7_common::say!("{}: {}", it.name, it.count);
-        }
-        e7_common::say!("Skystone spent: {}", self.stats.skystones());
-        let gold: u64 = self.items.iter().map(|i| i.price * i.count).sum();
-        e7_common::say!("Gold spent: {}", group_thousands(gold));
-        e7_common::say!("Duration: {}", format_duration(self.stats.started.elapsed()));
+        e7_common::say!("{}", self.summary());
+    }
+
+    pub fn notify_end(&self, result: &Result<()>) {
+        self.notifier.job_ended(result, &self.summary());
     }
 }
 
