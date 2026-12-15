@@ -1,0 +1,28 @@
+[package]
+name = "e7-draft-helper"
+version = "1.0.0"
+description = "Epic Seven: follow a World Arena draft on screen and suggest pre-bans, picks and the final ban"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+e7-common.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+eframe.workspace = true
+flate2.workspace = true
+image = { workspace = true, features = ["jpeg"] }
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[build-dependencies]
+winresource.workspace = true

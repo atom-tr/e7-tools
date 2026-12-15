@@ -1,8 +1,6 @@
-use std::io::Write as _;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 
 use crate::config::CommonConfig;
 
@@ -129,69 +127,8 @@ impl Notifier {
     }
 }
 
-fn curl_quote(value: &str) -> String {
-    let mut out = String::from("\"");
-    for c in value.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-fn curl_config(url: &str, body: &serde_json::Value) -> String {
-    format!(
-        "url = {}\nheader = \"Content-Type: application/json\"\nuser-agent = \"e7-tools\"\ndata-binary = {}\nwrite-out = \"\\n%{{http_code}}\"\n",
-        curl_quote(url),
-        curl_quote(&body.to_string())
-    )
-}
-
-fn curl_command() -> Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let system =
-            std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| "C:\\Windows".into());
-        let inbox = system.join("System32").join("curl.exe");
-        let mut cmd = Command::new(if inbox.is_file() { inbox } else { "curl.exe".into() });
-        cmd.creation_flags(0x0800_0000);
-        cmd
-    }
-    #[cfg(not(windows))]
-    {
-        Command::new("curl")
-    }
-}
-
 fn post_json(url: &str, body: &serde_json::Value) -> Result<()> {
-    let mut child = curl_command()
-        .args(["-sS", "--max-time", &TIMEOUT.as_secs().to_string(), "--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("could not start curl")?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(curl_config(url, body).as_bytes()).context("write to curl")?;
-    }
-    let out = child.wait_with_output().context("wait for curl")?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let (response, code) = stdout.rsplit_once('\n').unwrap_or(("", stdout.as_ref()));
-    let code: u16 = code.trim().parse().unwrap_or(0);
-    if !out.status.success() || code == 0 {
-        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
-    }
-    if !(200..300).contains(&code) {
-        bail!("HTTP {code}: {}", clip(response.trim(), 200));
-    }
-    Ok(())
+    crate::net::Http::new("e7-tools").timeout(TIMEOUT).post(url, "application/json", &body.to_string()).map(drop)
 }
 
 #[cfg(test)]
@@ -228,14 +165,6 @@ mod tests {
     fn clips_long_text() {
         assert_eq!(clip("abc", 5), "abc");
         assert_eq!(clip("abcdef", 3), "abc ...");
-    }
-
-    #[test]
-    fn curl_config_escapes_quotes_and_newlines() {
-        let body = serde_json::json!({ "content": "a \"b\"\nc\\d" });
-        let cfg = curl_config("https://x/y", &body);
-        assert!(cfg.starts_with("url = \"https://x/y\"\n"));
-        assert!(cfg.contains(r#"data-binary = "{\"content\":\"a \\\"b\\\"\\nc\\\\d\"}""#));
     }
 
     #[test]
