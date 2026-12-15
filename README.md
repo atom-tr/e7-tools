@@ -8,6 +8,7 @@ covered by other windows.
 | Tool | What it does | Download |
 |---|---|---|
 | [auto-shop](auto-shop) | Refreshes the Secret Shop and buys Covenant bookmarks and Mystic medals | [Releases](../../releases?q=auto-shop) |
+| [gear-check](gear-check) | Reads an item from the screen and rates it: Gear Score, score after reforge, odds of reaching a target score. Never clicks | [Releases](../../releases?q=gear-check) |
 | [forge-event](events/forge) | Event: keeps Artena's Idle Forge event crafting: Sell All when full, Fever, upgrades | [Releases](../../releases?q=forge-event) |
 
 Each tool comes as a window version (`*-gui.exe`) and a console version, in one zip.
@@ -41,6 +42,7 @@ common/        shared code: window lookup, capture, input, template matching, go
                lobby (nav::Home), GUI helpers
   src/sys/     the parts that differ per system: windows/ and macos/
 auto-shop/     Secret Shop tool
+gear-check/    equipment rating tool (reads the screen only)
 events/        tools for limited-time events
   forge/       Artena's Idle Forge event tool
 ```
@@ -77,6 +79,8 @@ From then on, every change in that folder is released with its own tag, `arena-h
 The Secret Shop tool is a rewrite of
 [Epic-Seven-E7-Secret-Shop-Refresh](https://github.com/Solunium/Epic-Seven-E7-Secret-Shop-Refresh)
 by Solunium (Python), including its item templates, click positions and drop-rate estimates.
+Gear Check uses the Gear Score weights, substat roll ranges and reforge gains published in
+[Fribbels' Epic 7 Gear Optimizer](https://github.com/fribbels/Fribbels-Epic-7-Optimizer).
 Licensed under the [GNU GPL v3](LICENSE), like the original.
 
 ---

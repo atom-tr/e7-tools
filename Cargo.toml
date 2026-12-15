@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["common", "auto-shop", "events/forge"]
+members = ["common", "auto-shop", "events/forge", "gear-check"]
 
 [workspace.package]
 edition = "2021"

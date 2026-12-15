@@ -1,0 +1,35 @@
+[package]
+name = "e7-gear-check"
+version = "1.0.0"
+description = "Epic Seven: read an equipment item from the screen and rate it (Gear Score, reforge, enhance odds); never clicks"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+e7-common.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+eframe.workspace = true
+image.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+] }
+
+[build-dependencies]
+winresource = "0.1"
