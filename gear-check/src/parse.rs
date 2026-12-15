@@ -72,7 +72,7 @@ fn number_after(rest: &str) -> Option<(f64, bool)> {
 }
 
 pub fn stat_line(text: &str) -> Option<(Stat, f64)> {
-    let lower = text.to_ascii_lowercase();
+    let lower = text.split_whitespace().map(fix_percent).collect::<Vec<_>>().join(" ").to_ascii_lowercase();
     let (pos, name, pct, flat) = NAMES
         .iter()
         .filter_map(|(n, p, f)| lower.find(n).map(|i| (i, *n, *p, *f)))
@@ -120,12 +120,86 @@ fn has_rank(text: &str) -> bool {
     text.split_whitespace().any(|w| Rank::parse(w.trim_matches(|c: char| !c.is_ascii_alphabetic())).is_some())
 }
 
+fn anchor(lines: &[TextLine]) -> Option<&TextLine> {
+    lines.iter().filter(|l| has_rank(&l.text)).min_by(|a, b| a.y.total_cmp(&b.y))
+}
+
+pub fn card_region(lines: &[TextLine], width: u32, height: u32) -> Option<(u32, u32, u32, u32)> {
+    let a = anchor(lines)?;
+    let h = a.height.max(8.0);
+    let x = (a.x - 7.0 * h).max(0.0) as u32;
+    let y = (a.y - 2.0 * h).max(0.0) as u32;
+    let w = width.saturating_sub(x);
+    let hgt = (32.0 * h).min((height - y.min(height)) as f32) as u32;
+    (w > 0 && hgt > 0).then_some((x, y, w, hgt))
+}
+
+pub fn inside(l: &TextLine, (x, y, w, h): (u32, u32, u32, u32)) -> bool {
+    l.x >= x as f32
+        && l.y >= y as f32
+        && l.x + l.width <= (x + w) as f32 + 1.0
+        && l.y + l.height <= (y + h) as f32 + 1.0
+}
+
+pub fn icon_region(lines: &[TextLine]) -> Option<(u32, u32, u32, u32)> {
+    let a = anchor(lines)?;
+    let h = a.height.max(8.0);
+    let x = (a.x - 6.0 * h).max(0.0);
+    let y = (a.y - 1.5 * h).max(0.0);
+    Some((x as u32, y as u32, (a.x - x) as u32, (5.5 * h) as u32))
+}
+
+fn overlaps(a: &TextLine, b: &TextLine) -> bool {
+    let x = a.x < b.x + b.width && b.x < a.x + a.width;
+    let y = a.y < b.y + b.height && b.y < a.y + a.height;
+    x && y
+}
+
+pub fn merge_lines(lines: &mut Vec<TextLine>, extra: Vec<TextLine>) {
+    for e in extra {
+        if !lines.iter().any(|l| overlaps(l, &e)) {
+            lines.push(e);
+        }
+    }
+}
+
+fn fix_percent(token: &str) -> String {
+    let t = token.trim();
+    for bad in ["0/0", "0/6", "0/o", "o/o"] {
+        if let Some(digits) = t.strip_suffix(bad) {
+            if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+                return format!("{digits}%");
+            }
+        }
+    }
+    t.to_string()
+}
+
+fn guess_level(item: &Item) -> u32 {
+    let fits = |level: u32| !Item { level, ..item.clone() }.roll_guesses().is_empty();
+    if item.subs.is_empty() || fits(85) {
+        85
+    } else if item.enhance >= 15 {
+        90
+    } else if fits(88) {
+        88
+    } else {
+        85
+    }
+}
+
 fn on_item_card(lines: &[TextLine]) -> Vec<TextLine> {
-    let Some(anchor) = lines.iter().filter(|l| has_rank(&l.text)).min_by(|a, b| a.y.total_cmp(&b.y)) else {
+    let Some(anchor) = anchor(lines) else {
         return lines.to_vec();
     };
-    let margin = 2.0 * anchor.height.max(1.0);
-    lines.iter().filter(|l| l.y >= anchor.y - margin && l.x + l.width >= anchor.x - margin).cloned().collect()
+    let h = anchor.height.max(1.0);
+    lines.iter().filter(|l| l.y >= anchor.y - 2.0 * h && l.x >= anchor.x - 7.0 * h).cloned().collect()
+}
+
+fn equipment_score(text: &str) -> Option<f64> {
+    let lower = text.to_ascii_lowercase().replace(' ', "");
+    let pos = lower.find("equipmentscore")?;
+    number_after(&lower[pos + "equipmentscore".len()..]).map(|(v, _)| v)
 }
 
 pub fn item_from_lines(lines: &[TextLine]) -> (Item, Vec<String>) {
@@ -162,12 +236,13 @@ pub fn item_from_lines(lines: &[TextLine]) -> (Item, Vec<String>) {
         Some(e) => item.enhance = e,
         None => notes.push("enhance level not found, assumed +15".into()),
     }
-    match level {
-        Some(l) => item.level = l,
-        None => notes.push("item level not found, assumed 85".into()),
+    if let Some(l) = level {
+        item.level = l;
     }
 
-    let stats: Vec<(Stat, f64)> = sorted.iter().filter_map(|l| stat_line(&l.text)).collect();
+    item.game_score = sorted.iter().find_map(|l| equipment_score(&l.text));
+    let stats: Vec<(Stat, f64)> =
+        sorted.iter().filter(|l| equipment_score(&l.text).is_none()).filter_map(|l| stat_line(&l.text)).collect();
     let mut rest = stats.as_slice();
     if let Some(((stat, value), tail)) = rest.split_first() {
         if plausible_main(*stat, *value) {
@@ -183,6 +258,15 @@ pub fn item_from_lines(lines: &[TextLine]) -> (Item, Vec<String>) {
             continue;
         }
         item.subs.push((*stat, *value));
+    }
+    if level.is_none() {
+        item.level = guess_level(&item);
+        notes.push(match item.level {
+            90 => "item level not shown in text; the values are too high for level 85, assumed a reforged 90 \
+                   (pick 88 if it is a level 88 item)"
+                .into(),
+            l => format!("item level not shown in text, assumed {l}"),
+        });
     }
     if item.main.is_none() {
         notes.push("main stat not found".into());
@@ -214,6 +298,9 @@ mod tests {
         assert_eq!(stat_line("Effect Resistance 8%"), Some((Stat::EffectResistance, 8.0)));
         assert_eq!(stat_line("Speed 14"), Some((Stat::Speed, 14.0)));
         assert_eq!(stat_line("Set Effect: Attack +45%"), None);
+        assert_eq!(stat_line("Critical Hit Damage 240/6"), Some((Stat::CritDamage, 24.0)));
+        assert_eq!(stat_line("HealthO 90/0"), Some((Stat::HealthPct, 9.0)));
+        assert_eq!(stat_line("Speed 20"), Some((Stat::Speed, 20.0)));
     }
 
     #[test]
@@ -278,6 +365,42 @@ mod tests {
             item.subs,
             vec![(Stat::Speed, 9.0), (Stat::AttackPct, 12.0), (Stat::CritChance, 4.0), (Stat::Health, 171.0)]
         );
+    }
+
+    #[test]
+    fn reads_the_live_inventory_card() {
+        let raw = [
+            (402.0, 232.0, 66.0, 30.0, "j % 180/1"),
+            (886.0, 98.0, 229.0, 21.0, "EquipmentScore 1126/1200"),
+            (974.0, 186.0, 68.0, 18.0, "Epic Ring"),
+            (884.0, 332.0, 60.0, 18.0, "Attack"),
+            (884.0, 374.0, 150.0, 20.0, "Critical Hit Damage"),
+            (885.0, 396.0, 50.0, 16.0, "Health"),
+            (884.0, 418.0, 144.0, 16.0, "Critical Hit Chance"),
+            (884.0, 441.0, 48.0, 20.0, "Speed"),
+            (885.0, 474.0, 140.0, 21.0, "Equipment Score"),
+            (1176.0, 333.0, 42.0, 18.0, "65%"),
+            (1176.0, 375.0, 42.0, 18.0, "24%"),
+            (1188.0, 396.0, 30.0, 17.0, "9%"),
+            (1188.0, 418.0, 30.0, 18.0, "6%"),
+            (1195.0, 440.0, 23.0, 18.0, "20"),
+            (1188.0, 474.0, 32.0, 17.0, "111"),
+        ];
+        let lines: Vec<TextLine> = raw
+            .iter()
+            .map(|(x, y, w, h, t)| TextLine { text: t.to_string(), x: *x, y: *y, width: *w, height: *h })
+            .collect();
+        let (item, notes) = item_from_lines(&lines);
+        assert!(notes.iter().any(|n| n.contains("reforged")), "{notes:?}");
+        assert_eq!(item.main, Some(Stat::AttackPct));
+        assert_eq!(item.level, 90);
+        assert_eq!(item.enhance, 15);
+        assert_eq!(item.game_score, Some(111.0));
+        assert_eq!(
+            item.subs,
+            vec![(Stat::CritDamage, 24.0), (Stat::HealthPct, 9.0), (Stat::CritChance, 6.0), (Stat::Speed, 20.0)]
+        );
+        assert!(card_region(&lines, 1280, 720).is_some());
     }
 
     #[test]

@@ -36,9 +36,17 @@ impl App {
         say!("");
         say!("=== Read item (nothing is clicked) ===");
         let Some(cfg) = ui_kit::validated(&self.cfg) else { return };
-        match crate::cli::capture_frame(&cfg, None).and_then(|f| crate::cli::read_item(&f)) {
+        let frame = match crate::cli::capture_frame(&cfg, None) {
+            Ok(f) => f,
+            Err(e) => {
+                say!("Read failed: {e:#}");
+                return;
+            }
+        };
+        match crate::cli::read_item(&frame) {
             Ok((item, notes, lines)) => {
                 if cfg.debug {
+                    crate::cli::save_debug_frame(&frame);
                     for l in &lines {
                         say!("[ocr] {:>5.0},{:<5.0} {:>4.0}x{:<3.0} {}", l.x, l.y, l.width, l.height, l.text);
                     }

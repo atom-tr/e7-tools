@@ -107,6 +107,7 @@ impl ScoreArgs {
             enhance: self.enhance.min(15),
             main: self.main.as_deref().map(parse_stat).transpose()?,
             subs,
+            game_score: None,
         })
     }
 }
@@ -121,6 +122,15 @@ pub fn capture_frame(cfg: &Config, image: Option<&Path>) -> Result<Frame> {
     }
 }
 
+pub fn save_debug_frame(frame: &Frame) {
+    let dir = common_config::exe_dir().join("debug");
+    let path = dir.join("gear.png");
+    match std::fs::create_dir_all(&dir).map_err(anyhow::Error::from).and_then(|_| Ok(frame.to_rgb().save(&path)?)) {
+        Ok(()) => say!("Saved {}", path.display()),
+        Err(e) => say!("Could not save {}: {e:#}", path.display()),
+    }
+}
+
 pub fn read_item(frame: &Frame) -> Result<(Item, Vec<String>, Vec<parse::TextLine>)> {
     let lines = ocr::read_lines(frame)?;
     let (item, notes) = parse::item_from_lines(&lines);
@@ -131,6 +141,7 @@ fn cmd_read(cfg: &Config, image: Option<&Path>) -> Result<()> {
     let frame = capture_frame(cfg, image)?;
     let (item, notes, lines) = read_item(&frame)?;
     if cfg.debug {
+        save_debug_frame(&frame);
         for l in &lines {
             say!("[ocr] {:>5.0},{:<5.0} {:>4.0}x{:<3.0} {}", l.x, l.y, l.width, l.height, l.text);
         }

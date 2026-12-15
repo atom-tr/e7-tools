@@ -21,7 +21,9 @@ system you can type the stats by hand.
 5. Set the **Target score** you aim for.
 
 The OCR needs an English language pack in Windows (Settings > Time & language > Language).
-Turn on "Save debug screenshots" in the advanced settings to see every line it read in the log.
+Turn on "Save debug screenshots" in the advanced settings to see every line it read in the log
+and save the captured frame to `debug\gear.png`. The level badge on the item icon is often not
+readable; when the values are too high for level 85 the tool assumes a reforged level 90 item.
 
 ## Gear Score
 
@@ -36,6 +38,10 @@ The usual community formula:
 | flat Attack | 3.46/39 |
 | flat Defense | 4.99/31 |
 | flat Health | 3.09/174 |
+
+The game also shows its own **Equipment Score** on the item card. It uses a different formula
+(a reforged ring with 24% Crit Damage, 9% Health, 6% Crit Chance and 20 Speed shows 111 in game
+and 86.0 here); the tool reads it and shows it next to the Gear Score.
 
 ## How it estimates
 

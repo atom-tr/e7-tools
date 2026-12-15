@@ -213,11 +213,12 @@ pub struct Item {
     pub enhance: u32,
     pub main: Option<Stat>,
     pub subs: Vec<(Stat, f64)>,
+    pub game_score: Option<f64>,
 }
 
 impl Default for Item {
     fn default() -> Self {
-        Self { rank: Rank::Epic, slot: None, level: 85, enhance: 15, main: None, subs: Vec::new() }
+        Self { rank: Rank::Epic, slot: None, level: 85, enhance: 15, main: None, subs: Vec::new(), game_score: None }
     }
 }
 
@@ -511,6 +512,9 @@ pub fn report(item: &Item, target: f64) -> Vec<String> {
         lines.push(format!("  {:<18} {:>5}{}", s.name(), s.format(*v), roll.unwrap_or_default()));
     }
     lines.push(format!("Gear Score: {:.1}", item.score()));
+    if let Some(g) = item.game_score {
+        lines.push(format!("In-game Equipment Score: {g:.0}"));
+    }
     if item.level != 90 && rolls.is_none() {
         lines.push("The values do not fit this rank and enhance level; check them.".into());
         return lines;
@@ -560,6 +564,7 @@ mod tests {
             enhance,
             main: Some(Stat::AttackPct),
             subs: subs.to_vec(),
+            game_score: None,
         }
     }
 
