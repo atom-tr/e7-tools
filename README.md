@@ -58,16 +58,15 @@ cargo clippy --release --workspace --all-targets -- -D warnings
 
 ## Releases
 
-GitHub Actions run only when a release tag is pushed; pushes to branches and pull requests run
-nothing. A tag `auto-shop-vX.Y.Z` or `forge-event-vX.Y.Z` runs the checks (fmt, clippy, tests on
-Windows and macOS), builds that tool and publishes it as a GitHub Release:
+Pull requests run the checks (fmt, clippy, tests on Windows and macOS); plain branch pushes run
+nothing. Releases are built only from tags: a tag `auto-shop-vX.Y.Z` or `forge-event-vX.Y.Z` tests
+and builds that tool and publishes it as a GitHub Release:
 
 ```
 git tag auto-shop-v1.1.0 && git push origin auto-shop-v1.1.0
 ```
 
-Run the checks locally before tagging (see Building). The checks can also be started by hand from
-the Actions tab.
+The checks can also be started by hand from the Actions tab.
 
 ## Adding a tool
 

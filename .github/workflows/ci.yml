@@ -1,9 +1,12 @@
 name: CI
 
 on:
-  push:
-    tags: ["*-v*"]
+  pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
