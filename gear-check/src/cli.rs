@@ -26,6 +26,8 @@ struct Cli {
 enum Command {
     /// Read the item shown in game (or in --image) and rate it (default). Never clicks.
     Read(ReadArgs),
+    /// Keep reading: rate each item you open in game until Ctrl+C. Never clicks.
+    Watch(ReadArgs),
     /// Rate an item typed by hand, e.g. score --enhance 9 --sub spd=10 --sub cc=8 --sub cd=7 --sub atk%=5
     Score(ScoreArgs),
     /// List visible windows, marking the ones recognized as Epic Seven/emulators.
@@ -52,6 +54,23 @@ struct ReadArgs {
     /// Score to aim for (default 60).
     #[arg(long)]
     target: Option<f64>,
+}
+
+impl ReadArgs {
+    fn apply(&self, cfg: &mut Config) {
+        if let Some(v) = self.title.clone() {
+            cfg.title = v;
+        }
+        if let Some(v) = self.surface_class.clone() {
+            cfg.surface_class = v;
+        }
+        if let Some(v) = self.capture {
+            cfg.capture = v;
+        }
+        if let Some(v) = self.target {
+            cfg.target_score = v;
+        }
+    }
 }
 
 #[derive(Args, Clone)]
@@ -155,6 +174,26 @@ fn cmd_read(cfg: &Config, image: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+fn cmd_watch(cfg: &Config) -> Result<()> {
+    say!("Watching: open items in game one by one; Ctrl+C to stop. Nothing is clicked.");
+    let watcher = crate::watch::Watcher::start(cfg.clone());
+    for event in watcher.events.iter() {
+        match event {
+            crate::watch::Event::Item(item, notes) => {
+                say!("");
+                for n in notes {
+                    say!("Note: {n}");
+                }
+                for line in gear::report(&item, cfg.target_score) {
+                    say!("{line}");
+                }
+            }
+            crate::watch::Event::Error(e) => say!("Watch: {e}"),
+        }
+    }
+    Ok(())
+}
+
 pub fn main() {
     app::console_main(|launched_bare| {
         let version = e7_common::app_version!();
@@ -179,19 +218,13 @@ pub fn main() {
                 }
                 Ok(())
             }
+            Command::Watch(args) => {
+                args.apply(&mut cfg);
+                cfg.validate()?;
+                cmd_watch(&cfg)
+            }
             Command::Read(args) => {
-                if let Some(v) = args.title.clone() {
-                    cfg.title = v;
-                }
-                if let Some(v) = args.surface_class.clone() {
-                    cfg.surface_class = v;
-                }
-                if let Some(v) = args.capture {
-                    cfg.capture = v;
-                }
-                if let Some(v) = args.target {
-                    cfg.target_score = v;
-                }
+                args.apply(&mut cfg);
                 cfg.validate()?;
                 if launched_bare {
                     app::wait_enter("Open an item's details in game, then press Enter to read it.");

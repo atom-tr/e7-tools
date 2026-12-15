@@ -20,6 +20,11 @@ system you can type the stats by hand.
 4. Check the form and fix anything misread. The results update as you edit.
 5. Set the **Target score** you aim for.
 
+**Watch** mode: press **Watch** and the window shrinks to a small panel that stays on top of the
+game. It looks at the game about once a second and, when you open a different item, reads it and
+shows its odds. Click through your items in game; press **Stop watching** to get the full form
+back. Like the rest of the tool it only reads the screen and never clicks.
+
 The OCR needs an English language pack in Windows (Settings > Time & language > Language).
 Turn on "Save debug screenshots" in the advanced settings to see every line it read in the log
 and save the captured frame to `debug\gear.png`. The level badge on the item icon is often not
@@ -64,6 +69,7 @@ which suggests it also counts the main stat); the tool reads it and shows it nex
 e7-gear-check                       # read the item shown in game (default)
 e7-gear-check read --target 65      # same, with a target score
 e7-gear-check read --image shot.png # read a saved screenshot instead
+e7-gear-check watch                 # rate each item you open until Ctrl+C
 e7-gear-check score --rank heroic --enhance 6 --main hp --sub spd=8 --sub cc=9 --sub cd=6 --sub atk%=5
 ```
 
